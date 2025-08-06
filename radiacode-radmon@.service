@@ -1,0 +1,28 @@
+[Unit]
+Description=RadiaCode to Radmon.org Data Submission Service
+Documentation=https://github.com/glassontin/radiacode_radmon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+Group=plugdev
+WorkingDirectory=/home/%i/Code/radiacode_radmon
+Environment="PATH=/home/%i/Code/radiacode_radmon/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+EnvironmentFile=-/home/%i/Code/radiacode_radmon/service.conf
+ExecStart=/bin/bash -c 'source /home/%i/Code/radiacode_radmon/service.conf && /home/%i/Code/radiacode_radmon/.venv/bin/python /home/%i/Code/radiacode_radmon/test_run.py --radmon-user "$RADMON_USER" --radmon-password "$RADMON_PASSWORD"'
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/%i/Code/radiacode_radmon
+
+[Install]
+WantedBy=multi-user.target

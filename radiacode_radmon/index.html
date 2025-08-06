@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>RadiaCode Demo</title>
+        <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.27.3/dist/apexcharts.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/vue-apexcharts@1.6.2/dist/vue-apexcharts.min.js"></script>
+        <style>
+            #app > div {
+                margin: 5px auto;
+                width: 80%;
+                text-align: center;
+                padding: 5px;
+                border: 1px #aaa dashed;
+            }
+            #app fieldset {
+                display: inline-block;
+                border: 0;
+                padding: 0;
+                margin-left: 20px;
+            }
+            #status-output {
+                margin-top: 20px;
+                border: 1px solid #ccc;
+                padding: 10px;
+                background-color: #f0f0f0;
+                text-align: left;
+            }
+            .historic-data {
+                margin-top: 20px;
+                text-align: left;
+            }
+            .historic-data input, .historic-data select {
+                margin-right: 10px;
+            }
+            .historic-data button {
+                margin-top: 10px;
+            }
+            .historic-table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 10px;
+            }
+            .historic-table th, .historic-table td {
+                border: 1px solid #ddd;
+                padding: 8px;
+                text-align: left;
+            }
+            .historic-table th {
+                background-color: #f2f2f2;
+            }
+        </style>
+    </head>
+<body>
+    <div id="app">
+        <div>
+            <apexchart type="bar" height="350" :options="spectrumChartOptions" :series="spectrum_series"></apexchart>
+            <div>
+                <fieldset>
+                    <input type="checkbox" id="spectrum_x_accum" v-model="spectrum_accum">
+                    <label for="spectrum_x_accum">Accumulated</label>
+                </fieldset>
+                <fieldset>
+                    <input type="radio" id="spectrum_x_channel" :value="false" v-model="spectrum_energy">
+                    <label for="spectrum_x_channel">Channel</label>
+                    <input type="radio" id="spectrum_x_energy" :value="true" v-model="spectrum_energy">
+                    <label for="spectrum_x_energy">Energy</label>
+                </fieldset>
+                <fieldset>
+                    <input type="radio" id="spectrum_linear" :value="false" v-model="spectrum_logarithmic">
+                    <label for="spectrum_linear">Linear</label>
+                    <input type="radio" id="spectrum_log" :value="true" v-model="spectrum_logarithmic">
+                    <label for="spectrum_log">Logarithmic</label>
+                </fieldset>
+            </div>
+            <button @click="updateSpectrum">Update spectrum</button>
+            <button @click="resetSpectrum">Reset spectrum</button>
+        </div>
+        <div>
+            <apexchart type="line" height="350" :options="ratesChartOptions" :series="rates_series"></apexchart>
+            <button @click="toggleRatesAutoupdate">Rates autoupdate: {{ rates_autoupdate ? "ON" : "OFF" }}</button>
+        </div>
+        <div>
+            <label for="threshold">Notification Threshold (CPS):</label>
+            <input type="number" id="threshold" v-model.number="notificationThreshold" min="0" step="0.1">
+            <button @click="requestNotificationPermission">Enable Notifications</button>
+        </div>
+        
+        <div id="status-output">
+            <h3>Status Output:</h3>
+            <p>Notification Permission: {{ notificationPermission }}</p>
+            <p>Latest Count Rate: {{ latestCountRate }} CPS</p>
+            <p>Threshold: {{ notificationThreshold }} CPS</p>
+            <p>Notifications Triggered: {{ notificationsTriggered }}</p>
+            <p>Minimum Count Rate: {{ minCountRate.value.toFixed(2) }} CPS (at {{ new Date(minCountRate.time).toLocaleString() }})</p>
+            <p>Maximum Count Rate: {{ maxCountRate.value.toFixed(2) }} CPS (at {{ new Date(maxCountRate.time).toLocaleString() }})</p>
+        </div>
+
+        <div class="historic-data">
+            <h3>Historic Data</h3>
+            <div>
+                <label for="start-date">Start Date:</label>
+                <input type="datetime-local" id="start-date" v-model="startDate">
+                
+                <label for="end-date">End Date:</label>
+                <input type="datetime-local" id="end-date" v-model="endDate">
+                
+                <label for="data-type">Data Type:</label>
+                <select id="data-type" v-model="dataType">
+                    <option value="readings">Readings</option>
+                    <option value="logs">Logs</option>
+                </select>
+                
+                <label for="log-type" v-if="dataType === 'logs'">Log Type:</label>
+                <select id="log-type" v-model="logType" v-if="dataType === 'logs'">
+                    <option value="all">All</option>
+                    <option value="webserver">Webserver</option>
+                    <option value="readings">Readings</option>
+                </select>
+                
+                <label for="limit">Limit:</label>
+                <input type="number" id="limit" v-model.number="limit" min="1" max="1000">
+                
+                <button @click="fetchHistoricData">Fetch Historic Data</button>
+            </div>
+            
+            <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
+            
+            <!-- Historic Readings Chart -->
+            <div v-if="dataType === 'readings' && historicReadings.length > 0">
+                <apexchart type="line" height="350" :options="historicReadingsChartOptions" :series="historicReadingsSeries"></apexchart>
+            </div>
+            
+            <!-- Historic Data Table -->
+            <table class="historic-table" v-if="historicData.length > 0">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th v-if="dataType === 'readings'">Count Rate (CPS)</th>
+                        <th v-if="dataType === 'readings'">Dose Rate (Sv/h)</th>
+                        <th v-if="dataType === 'logs'">Logger</th>
+                        <th v-if="dataType === 'logs'">Level</th>
+                        <th v-if="dataType === 'logs'">Message</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="item in historicData" :key="item.timestamp">
+                        <td>{{ new Date(item.timestamp).toLocaleString() }}</td>
+                        <td v-if="dataType === 'readings'">{{ item.count_rate.toFixed(2) }}</td>
+                        <td v-if="dataType === 'readings'">{{ item.dose_rate.toFixed(6) }}</td>
+                        <td v-if="dataType === 'logs'">{{ item.logger }}</td>
+                        <td v-if="dataType === 'logs'">{{ item.level }}</td>
+                        <td v-if="dataType === 'logs'">{{ item.message }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+    const commonChartOptions = {
+        chart: {
+            animations: { enabled: false },
+            zoom: { autoScaleYaxis: true },
+        },
+        tooltip: { intersect: false },
+        grid: { xaxis: { lines: { show: true } } },
+        dataLabels: { enabled: false },
+    };
+
+    new Vue({
+        el: '#app',
+        components: {
+            apexchart: VueApexCharts,
+        },
+        data() {
+            return {
+                // Existing properties
+                socket: null,
+                spectrum_duration: 0,
+                rates_autoupdate: true,
+                chartTimeRange: 5 * 60 * 1000, // 5 minutes in milliseconds
+                rates_series: [],
+                latestTimestamp: null,
+                    
+                spectrum_accum: false,
+                spectrum_series: [{ name: 'spectrum', data: [] }],
+                spectrum_coef: [0, 0, 0],
+                spectrum_logarithmic: true,
+                spectrum_energy: true,
+                notificationThreshold: 10,
+                notificationPermission: 'default',
+                notificationErrorMessage: '',
+                latestCountRate: 0,
+                notificationsTriggered: 0,
+                minCountRate: this.getStoredValue('minCountRate', { value: Infinity, time: null }),
+                maxCountRate: this.getStoredValue('maxCountRate', { value: -Infinity, time: null }),
+        
+                // Historic data properties
+                isLoading: false,
+                startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                endDate: new Date().toISOString().slice(0, 16),
+                dataType: 'readings',
+                logType: 'all',
+                limit: 100,
+                historicData: [],
+                historicReadings: [],
+
+                errorMessage: '',
+
+                chartInstances: {
+                    rates: null,
+                    spectrum: null,
+                    historicReadings: null
+                },
+                updateTimeout: null,
+                lastProcessedTimestamp: null,
+                dataBuffer: [],
+                chartUpdateInterval: null,
+                lastProcessedMessageId: 0,
+            };
+        },
+        computed: {
+            spectrumChartOptions() {
+                const [a0, a1, a2] = this.spectrum_coef;
+                const fmt = this.spectrum_energy ? (c => (a0 + a1*c + a2*c*c).toFixed(0)) : undefined;
+                const title = this.spectrum_energy ? 'keV' : 'channel';
+                return {
+                    ...commonChartOptions,
+                    title: { text: `Spectrum, ${this.spectrum_duration} seconds` },
+                    xaxis: { type: 'numeric', title: { text: title }, tickAmount: 25, labels: { formatter: fmt } },
+                    yaxis: { logarithmic: this.spectrum_logarithmic, decimalsInFloat: 0 },
+                    plotOptions: { bar: { columnWidth: '95%' } },
+                };
+            },
+            ratesChartOptions() {
+                const now = this.latestTimestamp || Date.now();
+                return {
+                    ...commonChartOptions,
+                    title: { text: 'CountRate & DoseRate' },
+                    xaxis: {
+                        type: 'datetime',
+                        min: now - this.chartTimeRange,
+                        max: now,
+                    },
+                    yaxis: [
+                        {
+                            seriesName: 'countrate',
+                            title: { text: 'CPS' },
+                            labels: { formatter: v => `${v.toFixed(2)} CPS` },
+                            min: min => Math.floor(min * 0.9),
+                            max: max => Math.ceil(max * 1.1)
+                        },
+                        {
+                            seriesName: 'doserate',
+                            title: { text: 'μSv/h' },
+                            labels: { formatter: v => `${v.toFixed(4)} μSv/h` },
+                            opposite: true
+                        },
+                    ],
+                    annotations: {
+                        yaxis: [
+                            {
+                                y: this.minCountRate.value,
+                                borderColor: '#00E396',
+                                label: {
+                                    borderColor: '#00E396',
+                                    style: { color: '#fff', background: '#00E396' },
+                                    text: `Min: ${this.minCountRate.value !== null ? this.minCountRate.value.toFixed(2) : 'N/A'} CPS`
+                                }
+                            },
+                            {
+                                y: this.maxCountRate.value,
+                                borderColor: '#FF4560',
+                                label: {
+                                    borderColor: '#FF4560',
+                                    style: { color: '#fff', background: '#FF4560' },
+                                    text: `Max: ${this.maxCountRate.value !== null ? this.maxCountRate.value.toFixed(2) : 'N/A'} CPS`
+                                }
+                            }
+                        ]
+                    }
+                };
+            },
+            historicReadingsChartOptions() {
+                return {
+                    ...commonChartOptions,
+                    title: { text: 'CountRate & DoseRate' },
+                    xaxis: { type: 'datetime' },
+                    yaxis: [
+                        {
+                            seriesName: 'countrate',
+                            title: { text: 'CPS' },
+                            labels: { formatter: v => `${v.toFixed(2)} CPS` },
+                            min: min => Math.floor(min * 0.9),
+                            max: max => Math.ceil(max * 1.1)
+                        },
+                        {
+                            seriesName: 'doserate',
+                            title: { text: 'μSv/h' },
+                            labels: { formatter: v => `${v.toFixed(4)} μSv/h` },
+                            opposite: true
+                        },
+                    ],
+                    annotations: {
+                        yaxis: [
+                            {
+                                y: this.minCountRate.value,
+                                borderColor: '#00E396',
+                                label: {
+                                    borderColor: '#00E396',
+                                    style: { color: '#fff', background: '#00E396' },
+                                    text: `Min: ${this.minCountRate.value.toFixed(2)} CPS`
+                                }
+                            },
+                            {
+                                y: this.maxCountRate.value,
+                                borderColor: '#FF4560',
+                                label: {
+                                    borderColor: '#FF4560',
+                                    style: { color: '#fff', background: '#FF4560' },
+                                    text: `Max: ${this.maxCountRate.value.toFixed(2)} CPS`
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            historicReadingsSeries() {
+                return [
+                    {
+                        name: 'Count Rate',
+                        data: this.historicReadings.map(r => [new Date(r.timestamp).getTime(), r.count_rate]),
+                    },
+                    {
+                        name: 'Dose Rate',
+                        data: this.historicReadings.map(r => [new Date(r.timestamp).getTime(), r.dose_rate * 1e6]), // Convert Sv/h to μSv/h
+                    },
+                ];
+            },            
+        },
+        methods: {
+            initWebSocket() {
+                const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+                this.socket = new WebSocket(`${protocol}${location.host}/ws`);
+                
+                this.socket.onopen = () => console.log('WebSocket connection established');
+                this.socket.onmessage = this.handleWebSocketMessage;
+                this.socket.onerror = error => console.error('WebSocket error:', error);
+                this.socket.onclose = () => console.log('WebSocket connection closed');
+            },
+            
+            handleWebSocketMessage(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    data.messageId = ++this.lastProcessedMessageId;
+                    this.updateChartData(data);
+                } catch (error) {
+                    console.error('Error parsing WebSocket data:', error);
+                }
+            },
+    
+            updateChartData(data) {
+                if (!this.rates_autoupdate) return;
+                
+                this.dataBuffer.push(data);
+            },
+    
+            processDataBuffer() {
+                if (this.dataBuffer.length === 0) return;
+                
+                const latestData = this.dataBuffer[this.dataBuffer.length - 1];
+                this.dataBuffer = [];
+                
+                this.$nextTick(() => {
+                    if (this.chartInstances.rates) {
+                        this.chartInstances.rates.updateSeries(latestData.series);
+                    } else {
+                        this.rates_series = latestData.series;
+                    }
+                    
+                    if (latestData.latest && latestData.latest.countrate !== undefined) {
+                        this.latestCountRate = latestData.latest.countrate;
+                        console.log(`Latest count rate: ${this.latestCountRate !== null ? this.latestCountRate.toFixed(2) : 'N/A'} CPS`);
+                        
+                        this.updateMinMaxCountRates();
+                        
+                        if (this.latestCountRate !== null && this.latestCountRate > this.notificationThreshold) {
+                            console.log(`Threshold exceeded: ${this.latestCountRate.toFixed(2)} > ${this.notificationThreshold}`);
+                            this.showNotification("High Radiation Alert", `Count rate (${this.latestCountRate.toFixed(2)} CPS) exceeds threshold (${this.notificationThreshold} CPS)`);
+                        }
+                    }
+                });
+            },
+    
+            updateMinMaxCountRates() {
+                if (this.latestCountRate === null) return;
+                
+                const now = Date.now();
+                if (this.minCountRate.value === null || this.latestCountRate < this.minCountRate.value) {
+                    this.minCountRate = { value: this.latestCountRate, time: now };
+                    this.storeValue('minCountRate', this.minCountRate);
+                }
+                if (this.maxCountRate.value === null || this.latestCountRate > this.maxCountRate.value) {
+                    this.maxCountRate = { value: this.latestCountRate, time: now };
+                    this.storeValue('maxCountRate', this.maxCountRate);
+                }
+            },
+    
+            storeValue(key, value) {
+                localStorage.setItem(key, JSON.stringify(value));
+            },
+    
+            getStoredValue(key, defaultValue) {
+                const storedValue = localStorage.getItem(key);
+                return storedValue ? JSON.parse(storedValue) : defaultValue;
+            },
+    
+            resetMinMaxValues() {
+                this.minCountRate = { value: Infinity, time: null };
+                this.maxCountRate = { value: -Infinity, time: null };
+                this.storeValue('minCountRate', this.minCountRate);
+                this.storeValue('maxCountRate', this.maxCountRate);
+            },
+            async updateSpectrum() {
+                try {
+                    const response = await fetch(`/spectrum?accum=${this.spectrum_accum}`);
+                    const data = await response.json();
+                    this.spectrum_duration = data.duration;
+                    this.spectrum_coef = data.coef;
+                    
+                    this.$nextTick(() => {
+                        if (this.chartInstances.spectrum) {
+                            this.chartInstances.spectrum.updateSeries(data.series);
+                        } else {
+                            this.spectrum_series = data.series;
+                        }
+                    });
+                } catch (error) {
+                    console.error('Error updating spectrum:', error);
+                }
+            },
+            async resetSpectrum() {
+                try {
+                    await fetch('/spectrum/reset', { method: 'POST' });
+                    await this.updateSpectrum();
+                } catch (error) {
+                    console.error('Error resetting spectrum:', error);
+                }
+            },
+            checkNotificationPermission() {
+                if (!("Notification" in window)) {
+                    this.notificationErrorMessage = "This browser does not support desktop notification";
+                    this.notificationPermission = 'notsupported';
+                } else {
+                    this.notificationPermission = Notification.permission;
+                }
+                console.log('Current notification permission:', this.notificationPermission);
+            },
+            async requestNotificationPermission() {
+                console.log("Requesting notification permission...");
+                
+                if (!("Notification" in window)) {
+                    alert("This browser does not support desktop notification");
+                    return;
+                }
+                
+                if (Notification.permission === 'denied') {
+                    alert("You have blocked notifications for this site. Please update your browser settings to allow notifications and then refresh the page.");
+                    console.log('Notifications are blocked. User needs to change browser settings.');
+                    return;
+                }
+                
+                try {
+                    const permission = await Notification.requestPermission();
+                    this.notificationPermission = permission;
+                    console.log('Notification permission:', permission);
+                    if (permission === "granted") {
+                        alert("Notifications enabled!");
+                        this.showNotification("Notifications are now enabled", "You will be alerted when radiation levels exceed the threshold.");
+                    } else if (permission === "denied") {
+                        alert("Notification permission was denied. Please allow notifications in your browser settings and refresh the page.");
+                    } else {
+                        alert("Notification permission was not granted. You may need to manually allow notifications in your browser settings.");
+                    }
+                } catch (error) {
+                    console.error('Error requesting notification permission:', error);
+                    this.notificationErrorMessage = "An error occurred while requesting permission: " + error.message;
+                }
+            },
+            showNotification(title, body) {
+                if (this.notificationPermission === "granted") {
+                    console.log('Showing notification:', title);
+                    new Notification(title, { body });
+                    this.notificationsTriggered++;
+                } else {
+                    console.log('Cannot show notification. Permission:', this.notificationPermission);
+                    if (this.notificationPermission === 'denied') {
+                        console.log('Notifications are blocked. User needs to change browser settings.');
+                    }
+                }
+            },
+            toggleRatesAutoupdate() {
+                this.rates_autoupdate = !this.rates_autoupdate;
+            },
+            async fetchHistoricData() {
+                this.isLoading = true;
+                this.errorMessage = '';
+                const url = new URL(`/historic/${this.dataType}`, window.location.origin);
+                url.searchParams.append('start_date', this.startDate);
+                url.searchParams.append('end_date', this.endDate);
+                url.searchParams.append('limit', this.limit);
+                
+                if (this.dataType === 'logs') {
+                    url.searchParams.append('type', this.logType);
+                }
+                
+                console.log('Fetching data from:', url.toString());
+                
+                try {
+                    const response = await fetch(url);
+                    console.log('Response status:', response.status);
+                    
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    
+                    const fetchedData = await response.json();
+                    console.log('Fetched data:', fetchedData);
+                    
+                    if (!Array.isArray(fetchedData) || fetchedData.length === 0) {
+                        this.errorMessage = 'No data available for the selected time range.';
+                        this.historicData = [];
+                        this.historicReadings = [];
+                    } else {
+                        this.errorMessage = '';
+                        this.historicData = fetchedData;
+                        
+                        if (this.dataType === 'readings') {
+                            this.historicReadings = fetchedData;
+                        }
+                        console.log('Updated historicReadings:', this.historicReadings);
+                    }
+                } catch (error) {
+                    console.error('Error fetching historic data:', error);
+                    this.errorMessage = `Failed to fetch historic data: ${error.message}`;
+                    this.historicData = [];
+                    this.historicReadings = [];
+                } finally {
+                    this.isLoading = false;
+                }
+
+                // Update the chart after fetching data
+                this.$nextTick(() => {
+                    if (this.chartInstances.historicReadings) {
+                        this.chartInstances.historicReadings.updateSeries(this.historicReadingsSeries);
+                    }
+                });
+            },
+            initChartInstances() {
+                this.chartInstances.rates = this.$refs.ratesChart ? this.$refs.ratesChart.chart : null;
+                this.chartInstances.spectrum = this.$refs.spectrumChart ? this.$refs.spectrumChart.chart : null;
+                this.chartInstances.historicReadings = this.$refs.historicReadingsChart ? this.$refs.historicReadingsChart.chart : null;
+            }
+        },
+        async mounted() {
+            this.initWebSocket();
+            this.checkNotificationPermission();
+            await this.updateSpectrum();
+            
+            // Initialize chart instances after a short delay
+            setTimeout(() => {
+                this.initChartInstances();
+            }, 500);
+    
+            // Start the chart update interval
+            this.chartUpdateInterval = setInterval(() => this.processDataBuffer(), 1000); // Update every second
+        },
+        beforeDestroy() {
+            if (this.socket) {
+                this.socket.close();
+            }
+            if (this.chartUpdateInterval) {
+                clearInterval(this.chartUpdateInterval);
+            }
+        }
+    });
+    </script>
+</body>
+</html>

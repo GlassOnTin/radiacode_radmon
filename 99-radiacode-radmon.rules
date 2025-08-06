@@ -1,0 +1,12 @@
+# udev rules for RadiaCode devices with automatic service management
+# Copy this file to /etc/udev/rules.d/
+# Then run: sudo udevadm control --reload-rules && sudo udevadm trigger
+
+# RadiaCode-101, 102, 103 devices - USB permissions
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="f123", MODE="0666", GROUP="plugdev"
+
+# When RadiaCode is connected, restart the service for user ian
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="f123", TAG+="systemd", ENV{SYSTEMD_WANTS}="radiacode-radmon-restart@ian.service"
+
+# When RadiaCode is removed, stop the service gracefully
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="0483", ENV{ID_MODEL_ID}=="f123", RUN+="/usr/bin/systemctl stop radiacode-radmon@ian.service"

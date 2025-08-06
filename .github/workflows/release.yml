@@ -1,73 +1,55 @@
-name: release
+name: Tests
 
 on:
   push:
-    tags:
-      - '*.*.*'
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11']
+
+    steps:
+    - uses: actions/checkout@v3
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install dependencies
+      run: |
+        pip install poetry
+        poetry install
+    - name: Run tests
+      run: |
+        poetry run python -m unittest discover tests
+    - name: Run linter
+      run: |
+        poetry run ruff check .
+    - name: Run type checker
+      run: |
+        poetry run mypy .
+
+  coverage:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v3
-      with:
-        fetch-depth: 0 # need tags to generate release notes
-
-    - name: Set up Python 3.10
+    - name: Set up Python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.10'
-
-    - name: Install poetry
+        python-version: '3.11'
+    - name: Install dependencies
       run: |
-        curl -sSL https://install.python-poetry.org | python -
-        echo "$HOME/.poetry/bin" >> $GITHUB_PATH
-
-    - name: Install package
-      run: |
+        pip install poetry
         poetry install
-
-    - name: Run ruff
+    - name: Run coverage
       run: |
-        poetry run ruff radiacode radiacode-examples
-        poetry run ruff format --check radiacode radiacode-examples
-
-    - name: Build wheel
-      id: build
-      run: |
-        poetry build
-        echo ::set-output name=wheel_name::radiacode-${GITHUB_REF#refs/tags/}-py3-none-any.whl
-
-    - name: Generate Release Notes
-      run: |
-        echo '## Changes since previous release:' > changelog.md
-        git log --oneline $(git describe --tags --abbrev=0 HEAD^)..HEAD --pretty=format:"- [%h](https://github.com/cdump/radiacode/commit/%H) %s" >> changelog.md
-
-    - name: Create Release
-      id: create_release
-      uses: actions/create-release@latest
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        poetry run coverage run -m unittest discover tests
+        poetry run coverage xml
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
       with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
-          draft: false
-          prerelease: false
-          body_path: changelog.md
-
-    - name: Upload Release Asset
-      id: upload-release-asset
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_name: ${{ steps.build.outputs.wheel_name }}
-          asset_path: dist/${{ steps.build.outputs.wheel_name }}
-          asset_content_type: application/x-wheel+zip
-
-    - name: Publish to PyPI
-      env:
-        POETRY_PYPI_TOKEN_PYPI: ${{ secrets.PYPI_TOKEN }}
-      run: |
-        poetry publish
+        fail_ci_if_error: true

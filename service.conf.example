@@ -1,0 +1,15 @@
+# RadiaCode Radmon Service Configuration
+# Copy this file to service.conf and fill in your credentials
+
+# Radmon.org credentials
+# RADMON_USER is your Radmon username (also your station ID)
+# RADMON_PASSWORD is your "data sending password" from Radmon settings
+RADMON_USER=your_username
+RADMON_PASSWORD=your_data_sending_password
+
+# Optional: Bluetooth MAC address (leave commented for USB)
+# BLUETOOTH_MAC=00:00:00:00:00:00
+
+# Optional: Web server settings
+# LISTEN_HOST=0.0.0.0
+# LISTEN_PORT=8102

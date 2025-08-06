@@ -1,33 +1,55 @@
-name: tests
+name: Tests
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
-  tests:
+  test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.11']
+        python-version: ['3.9', '3.10', '3.11']
+
     steps:
     - uses: actions/checkout@v3
-
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v4
       with:
         python-version: ${{ matrix.python-version }}
-
-    - name: Install poetry
+    - name: Install dependencies
       run: |
-        curl -sSL https://install.python-poetry.org | python
-        echo "$HOME/.poetry/bin" >> $GITHUB_PATH
-
-    - name: Ruff
+        pip install poetry
+        poetry install
+    - name: Run tests
       run: |
-        poetry install --only=dev
-        poetry run ruff radiacode radiacode-examples
-        poetry run ruff format --check radiacode radiacode-examples
+        poetry run python -m unittest discover tests
+    - name: Run linter
+      run: |
+        poetry run ruff check .
+    - name: Run type checker
+      run: |
+        poetry run mypy .
 
-    # TODO
-    # - name: Run tests
-    #   run: |
-    #     poetry run pytest -ra -v
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      run: |
+        pip install poetry
+        poetry install
+    - name: Run coverage
+      run: |
+        poetry run coverage run -m unittest discover tests
+        poetry run coverage xml
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        fail_ci_if_error: true
