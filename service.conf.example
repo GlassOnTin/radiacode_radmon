@@ -10,6 +10,14 @@ RADMON_PASSWORD=your_data_sending_password
 # Optional: Bluetooth MAC address (leave commented for USB)
 # BLUETOOTH_MAC=00:00:00:00:00:00
 
-# Optional: Web server settings
+# Optional: Web server settings (not implemented in current version)
 # LISTEN_HOST=0.0.0.0
 # LISTEN_PORT=8102
+
+# Optional: MQTT/Home Assistant Integration
+# Uncomment and configure to enable Home Assistant integration via MQTT
+# MQTT_BROKER=192.168.1.100  # Your MQTT broker IP or hostname
+# MQTT_PORT=1883              # MQTT broker port (default: 1883)
+# MQTT_USERNAME=mqtt_user     # MQTT username (if authentication is required)
+# MQTT_PASSWORD=mqtt_pass     # MQTT password (if authentication is required)
+# MQTT_DEVICE_NAME=RadiaCode  # Device name shown in Home Assistant
