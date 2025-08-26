@@ -20,6 +20,7 @@ python = "^3.9"
 aiohttp = "^3.9"
 radiacode = "^0.1"  # Adjust version as needed
 pyyaml = "^6.0"
+aiomqtt = "^2.0"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.1"

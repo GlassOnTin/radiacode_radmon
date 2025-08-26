@@ -11,7 +11,7 @@ Group=plugdev
 WorkingDirectory=/home/%i/Code/radiacode_radmon
 Environment="PATH=/home/%i/Code/radiacode_radmon/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 EnvironmentFile=-/home/%i/Code/radiacode_radmon/service.conf
-ExecStart=/bin/bash -c 'source /home/%i/Code/radiacode_radmon/service.conf && /home/%i/Code/radiacode_radmon/.venv/bin/python -m radiacode_radmon.main --radmon-user "$RADMON_USER" --radmon-password "$RADMON_PASSWORD"'
+ExecStart=/bin/bash -c 'source /home/%i/Code/radiacode_radmon/service.conf && /home/%i/Code/radiacode_radmon/.venv/bin/python -m radiacode_radmon.main --radmon-user "$RADMON_USER" --radmon-password "$RADMON_PASSWORD" ${MQTT_BROKER:+--mqtt-broker "$MQTT_BROKER"} ${MQTT_PORT:+--mqtt-port "$MQTT_PORT"} ${MQTT_USERNAME:+--mqtt-username "$MQTT_USERNAME"} ${MQTT_PASSWORD:+--mqtt-password "$MQTT_PASSWORD"} ${MQTT_DEVICE_NAME:+--mqtt-device-name "$MQTT_DEVICE_NAME"}'
 Restart=always
 RestartSec=30
 StandardOutput=journal

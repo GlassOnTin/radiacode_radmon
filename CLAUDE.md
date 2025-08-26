@@ -34,49 +34,57 @@ poetry run ruff format .
 
 ## Architecture Overview
 
-The application follows a modular async architecture using aiohttp for web serving and asyncio for concurrent operations:
+The application is a RadiaCode to Radmon.org and Home Assistant bridge service:
 
-### Core Components
+### Core Modules
 
-1. **main.py**: Entry point that initializes the web application and starts background tasks
-   - Sets up aiohttp web application
-   - Manages lifecycle of background tasks for data collection and uploading
+1. **main.py**: Main service implementation that:
+   - Connects to RadiaCode device (USB or Bluetooth)
+   - Continuously reads radiation data from the device
+   - Uploads readings to Radmon.org every 60 seconds
+   - Publishes data to Home Assistant via MQTT every 10 seconds
+   - Converts RadiaCode count rate (counts/second) to CPM for compatibility
 
-2. **config.py**: Configuration management from command-line arguments
-   - Handles all runtime configuration including connection details and server settings
+2. **mqtt_homeassistant.py**: MQTT Home Assistant integration module:
+   - Manages connection to MQTT broker
+   - Implements Home Assistant MQTT Discovery protocol
+   - Auto-creates sensor entities in Home Assistant
+   - Publishes real-time radiation data (CPM, dose rate, count rate, etc.)
 
-3. **radiacode_manager.py**: Manages RadiaCode device connection and data collection
-   - Maintains connection to RadiaCode device (USB or Bluetooth)
-   - Continuously collects real-time radiation data in background task
-   - Maintains rolling history buffer (max 128 entries)
-   - Provides spectrum data access
+### Service Integration
 
-4. **radmon_uploader.py**: Handles uploading data to Radmon.org
-   - Runs background task uploading data every 60 seconds
-   - Converts RadiaCode count rate to CPM for Radmon format
-   - Uses HTTP GET requests to Radmon API
+The application runs as a systemd service with automatic device detection:
 
-5. **web_server.py**: Local web server for real-time visualization
-   - Serves index.html for web UI
-   - Provides REST endpoints for spectrum data
-   - WebSocket support for real-time data streaming to connected clients
+- **radiacode-radmon@.service**: Main systemd service file that runs the Python application
+- **radiacode-radmon-restart@.service**: Helper service for restarting on device connection
+- **99-radiacode-radmon.rules**: Udev rules that:
+  - Set USB permissions for RadiaCode devices (vendor: 0483, product: f123)
+  - Auto-start service when device is connected
+  - Auto-stop service when device is disconnected
 
-### Data Flow
+### Configuration
 
-1. RadiaCode device → radiacode_manager (continuous data collection)
-2. radiacode_manager → radmon_uploader (periodic uploads to Radmon.org)
-3. radiacode_manager → web_server → browser clients (real-time visualization)
+Service configuration is managed through:
+- **service.conf**: Environment file with configuration variables:
+  - RADMON_USER, RADMON_PASSWORD for Radmon.org
+  - MQTT_BROKER, MQTT_PORT, MQTT_USERNAME, MQTT_PASSWORD for Home Assistant
+  - BLUETOOTH_MAC for Bluetooth connection
+- **service.conf.example**: Template configuration file with all options
 
-### Key Dependencies
+### Installation
 
-- **radiacode**: Python library for interfacing with RadiaCode devices
-- **aiohttp**: Async web framework for both server and client operations
-- **asyncio**: Core async operations and task management
+The **install-service.sh** script handles the complete installation:
+- Installs Python dependencies via Poetry
+- Copies systemd service files to /etc/systemd/system/
+- Installs udev rules to /etc/udev/rules.d/
+- Creates initial service.conf from template
 
 ## Important Notes
 
 - The application uses Poetry for dependency management
 - No test suite currently exists in the repository
-- Web UI is served from index.html (static file)
-- All components run as async tasks for concurrent operation
-- Data history is kept in memory with a rolling buffer of 128 entries
+- The service is configured for user 'ian' in the udev rules (hardcoded)
+- Web interface mentioned in arguments is not implemented yet
+- Service runs with security hardening (read-only home, private tmp, etc.)
+- MQTT/Home Assistant integration is optional and configured via environment variables
+- Home Assistant sensors are auto-discovered via MQTT Discovery protocol
